@@ -1,10 +1,10 @@
 # wifi-tui
-A TUI for controlling network manager which scans.
+A TUI for connecting to wifi netwroks with network manager on linux which scans for networks before running!
 
-Vibe coded unreviewed
+Vibe coded, unreviewed.
 
 ## Motivation
-nmtui is not scanning for new networks.  `wifitui` was returning hard to understand errors. I am using `i3` and getting widgets working takes some time. Also clicking can be tiresome *some of the time*
+`nmtui` does not scan for new networks it appears. It also makes you select a bunch of buttons by hand.  `wifitui` is nice but was erroring out on my computer and I did not want to debug.  I am using `i3` and getting widgets working takes some time. Also clicking can be tiresome *some of the time*
 
 ## Installation
 ```
