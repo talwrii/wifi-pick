@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wifi-pick"
+version = "0.1.0"
+description = "Pick a Wi-Fi network from an fzf picker and connect via nmcli"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.8"
+dependencies = []
+
+[project.scripts]
+wifi-pick = "wifi_pick.main:main"
+
+[tool.setuptools]
+packages = ["wifi_pick"]
