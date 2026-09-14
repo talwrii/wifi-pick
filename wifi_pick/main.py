@@ -83,42 +83,79 @@ def parse_terse(line):
 
 def list_networks(rescan=True):
     """Return [{in_use, ssid, signal, security}, ...] sorted by signal desc."""
-    cmd = ["nmcli", "--terse",
-           "--fields", "IN-USE,SSID,SIGNAL,SECURITY",
-           "device", "wifi", "list"]
-    if rescan:
-        cmd += ["--rescan", "auto"]
-    res = run_nmcli(cmd)
-    if res.returncode != 0:
-        die(f"nmcli failed: {res.stderr.strip()}")
+    import time
 
-    nets = []
-    skipped_hidden = 0
-    skipped_malformed = 0
-    for line in res.stdout.splitlines():
-        if not line:
-            continue
-        f = parse_terse(line)
-        if len(f) < 4:
-            skipped_malformed += 1
-            dbg(f"  skipping malformed line: {line!r}")
-            continue
-        in_use, ssid, signal, security = f[:4]
-        if not ssid:
-            skipped_hidden += 1
-            continue
-        try:
-            sig = int(signal)
-        except ValueError:
-            sig = 0
-        nets.append({
-            "in_use":   in_use == "*",
-            "ssid":     ssid,
-            "signal":   sig,
-            "security": security or "open",
-        })
+    def scan_once(rescan_arg):
+        """Perform a single scan and return parsed networks."""
+        cmd = ["nmcli", "--terse",
+               "--fields", "IN-USE,SSID,SIGNAL,SECURITY",
+               "device", "wifi", "list"]
+        if rescan_arg:
+            cmd += ["--rescan", rescan_arg]
+        res = run_nmcli(cmd)
+        if res.returncode != 0:
+            die(f"nmcli failed: {res.stderr.strip()}")
+
+        nets = []
+        skipped_hidden = 0
+        skipped_malformed = 0
+        for line in res.stdout.splitlines():
+            if not line:
+                continue
+            f = parse_terse(line)
+            if len(f) < 4:
+                skipped_malformed += 1
+                dbg(f"  skipping malformed line: {line!r}")
+                continue
+            in_use, ssid, signal, security = f[:4]
+            if not ssid:
+                skipped_hidden += 1
+                continue
+            try:
+                sig = int(signal)
+            except ValueError:
+                sig = 0
+            nets.append({
+                "in_use":   in_use == "*",
+                "ssid":     ssid,
+                "signal":   sig,
+                "security": security or "open",
+            })
+        return nets, skipped_hidden, skipped_malformed
+
+    if rescan:
+        # Get cached results first
+        dbg("Getting cached scan results...")
+        cached_nets, _, _ = scan_once("no")
+        dbg(f"Found {len(cached_nets)} networks in cache")
+
+        # Trigger fresh scan
+        dbg("Triggering fresh scan...")
+        fresh_nets, skipped_hidden, skipped_malformed = scan_once("yes")
+        dbg(f"Found {len(fresh_nets)} networks in fresh scan")
+
+        # Wait a bit for scan to stabilize
+        dbg("Waiting for scan to complete...")
+        time.sleep(2)
+
+        # Get one more scan to catch any stragglers
+        dbg("Getting final scan results...")
+        final_nets, _, _ = scan_once("no")
+        dbg(f"Found {len(final_nets)} networks in final scan")
+
+        # Merge all three scans, keeping best signal for each SSID
+        all_nets = {}
+        for net in cached_nets + fresh_nets + final_nets:
+            key = net["ssid"]
+            if key not in all_nets or net["signal"] > all_nets[key]["signal"]:
+                all_nets[key] = net
+
+        nets = list(all_nets.values())
+    else:
+        nets, skipped_hidden, skipped_malformed = scan_once("no")
+
     nets.sort(key=lambda n: (-n["signal"], n["ssid"].lower()))
-    dbg(f"parsed {len(nets)} networks "
+    dbg(f"parsed {len(nets)} networks total "
         f"(skipped {skipped_hidden} hidden, {skipped_malformed} malformed)")
     if DEBUG:
         for n in nets:
